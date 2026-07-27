@@ -10,5 +10,6 @@ dependencies = [
     "pydantic>=2.13.4",
     "python-dotenv>=1.2.2",
     "redis>=8.0.1",
+    "supabase>=2.31.0",
     "uvicorn[standard]>=0.51.0",
 ]

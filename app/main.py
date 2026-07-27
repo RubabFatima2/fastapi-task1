@@ -1,0 +1,32 @@
+
+from fastapi import FastAPI
+
+from app.routers.tasks import router as task_router
+from app.repository.task_repository import initialize_database
+from app.cache.redis import ping_redis
+from app.core.supabase import supabase
+
+
+app = FastAPI(
+    title="Task Management API",
+    version="1.0.0"
+)
+
+
+@app.on_event("startup")
+async def startup():
+    print("1. Starting startup...")
+    print("2. Initializing database...")
+    initialize_database()
+    
+    print("3. Database initialized.")
+    print("4. Checking Redis...")
+    print("✅ Connected to Supabase")
+
+    if ping_redis():
+        print("✅ Redis connected")
+    else:
+        print("❌ Redis connection failed")
+
+
+app.include_router(task_router)

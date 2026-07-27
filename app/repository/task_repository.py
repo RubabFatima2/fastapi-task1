@@ -1,12 +1,4 @@
-import os
-import psycopg
-from dotenv import load_dotenv
-
-load_dotenv()
-DATABASE_URL = os.getenv("DATABASE_URL")
-
-def get_connection():
-    return psycopg.connect(DATABASE_URL)
+from app.db.database import get_connection
 
 
 def initialize_database():
@@ -14,13 +6,13 @@ def initialize_database():
     cursor = connection.cursor()
 
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS tasks (
-        id SERIAL PRIMARY KEY,
-        title TEXT NOT NULL,
-        done BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
+        CREATE TABLE IF NOT EXISTS tasks (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
     """)
 
     cursor.execute("SELECT COUNT(*) FROM tasks")
@@ -28,7 +20,10 @@ def initialize_database():
 
     if count == 0:
         cursor.executemany(
-            "INSERT INTO tasks(title, done) VALUES (%s, %s)",
+            """
+            INSERT INTO tasks(title, done)
+            VALUES (%s, %s)
+            """,
             [
                 ("Learn FastAPI", False),
                 ("Learn SQLite", True),
@@ -39,6 +34,7 @@ def initialize_database():
     connection.commit()
     cursor.close()
     connection.close()
+
 
 def health_check():
     try:
@@ -54,88 +50,123 @@ def health_check():
 
     except Exception:
         return False
-        
+
+
 def get_all_tasks(search=None, done=None):
     connection = get_connection()
     cursor = connection.cursor()
+
     query = "SELECT * FROM tasks"
-    
+    conditions = []
     params = []
 
     if search:
-        query += " WHERE title LIKE %s"
+        conditions.append("title ILIKE %s")   # ILIKE = case-insensitive in PostgreSQL
         params.append(f"%{search}%")
 
-    elif done is not None:
-        query += " WHERE done = %s"
+    if done is not None:
+        conditions.append("done = %s")
         params.append(done)
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
 
     query += " ORDER BY title ASC"
 
     cursor.execute(query, params)
-        
+
     rows = cursor.fetchall()
 
+    cursor.close()
     connection.close()
+
     return rows
-    # connection.commit()
 
 
-def get_by_id(task_id:int):
+def get_by_id(task_id: int):
     connection = get_connection()
     cursor = connection.cursor()
-    cursor.execute("SELECT * FROM tasks where id = %s",(task_id,))
-    rows = cursor.fetchone()
+
+    cursor.execute(
+        "SELECT * FROM tasks WHERE id = %s",
+        (task_id,)
+    )
+
+    row = cursor.fetchone()
+
+    cursor.close()
     connection.close()
-    return rows
-    # connection.commit()
+
+    return row
 
 
-def add_task(title: str, done:bool):
-   
+def add_task(title: str, done: bool):
     connection = get_connection()
     cursor = connection.cursor()
-    
-    cursor.execute("""
-    INSERT INTO tasks(title, done)
-    VALUES (%s, %s)
-    RETURNING *
-    """, (title, done))
-    # cursor.execute(
-    # "SELECT * FROM tasks WHERE id = last_insert_rowid()")
+
+    cursor.execute(
+        """
+        INSERT INTO tasks(title, done)
+        VALUES (%s, %s)
+        RETURNING *
+        """,
+        (title, done),
+    )
+
     task = cursor.fetchone()
-    
-    
+
     connection.commit()
-    
+
+    cursor.close()
     connection.close()
+
     return task
 
 
-def update_task(id: int, title: str, done: bool):
+def update_task(task_id: int, title: str, done: bool):
     connection = get_connection()
     cursor = connection.cursor()
 
-    cursor.execute("""
+    cursor.execute(
+        """
         UPDATE tasks
-        SET title = %s, done = %s, updated_at = CURRENT_TIMESTAMP
-        WHERE id = %s RETURNING *
-    """, (title, done, id))
+        SET title = %s,
+            done = %s,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = %s
+        RETURNING *
+        """,
+        (title, done, task_id),
+    )
+
     updated_task = cursor.fetchone()
+
     connection.commit()
+
+    cursor.close()
     connection.close()
 
     return updated_task
 
-def delete_task(id:int):
+
+def delete_task(task_id: int):
     connection = get_connection()
     cursor = connection.cursor()
-    cursor.execute("DELETE from tasks WHERE id=%s",(id,))
-    connection.commit()
+
+    cursor.execute(
+        "DELETE FROM tasks WHERE id = %s",
+        (task_id,),
+    )
+
     deleted = cursor.rowcount
 
+    connection.commit()
+
+    cursor.close()
     connection.close()
-    return deleted 
+
+    return deleted
+
 
 def get_stats():
     connection = get_connection()
@@ -144,16 +175,21 @@ def get_stats():
     cursor.execute("SELECT COUNT(*) FROM tasks")
     total = cursor.fetchone()[0]
 
-    cursor.execute("SELECT COUNT(*) FROM tasks WHERE done = TRUE")
+    cursor.execute(
+        "SELECT COUNT(*) FROM tasks WHERE done = TRUE"
+    )
     completed = cursor.fetchone()[0]
 
-    cursor.execute("SELECT COUNT(*) FROM tasks WHERE done = FALSE")
+    cursor.execute(
+        "SELECT COUNT(*) FROM tasks WHERE done = FALSE"
+    )
     pending = cursor.fetchone()[0]
-    
+
+    cursor.close()
     connection.close()
 
     return {
         "total": total,
         "completed": completed,
-        "pending": pending
+        "pending": pending,
     }
