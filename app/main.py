@@ -4,7 +4,9 @@ from fastapi import FastAPI
 from app.routers.tasks import router as task_router
 from app.repository.task_repository import initialize_database
 from app.cache.redis import ping_redis
-from app.core.supabase import supabase
+from app.supabase.client import supabase
+from app.routers.auth import router as auth_router
+
 
 
 app = FastAPI(
@@ -28,5 +30,5 @@ async def startup():
     else:
         print("❌ Redis connection failed")
 
-
+app.include_router(auth_router)
 app.include_router(task_router)
