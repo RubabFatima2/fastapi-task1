@@ -1,7 +1,8 @@
 from app.repository.auth_repository import (
     signup_user,
     login_user,
-    get_user
+    get_user,
+    logout_user
 )
 
 
@@ -32,3 +33,7 @@ def get_profile(token: str):
         return response
     except Exception:
         return None
+
+def logout():
+    return logout_user()
+

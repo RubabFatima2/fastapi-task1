@@ -22,3 +22,6 @@ def login_user(email: str, password: str):
 
 def get_user(token: str):
     return supabase.auth.get_user(token)
+
+def logout_user():
+    return supabase.auth.sign_out()
