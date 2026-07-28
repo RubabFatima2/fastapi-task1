@@ -19,3 +19,6 @@ def login_user(email: str, password: str):
         }
     )
     return response
+
+def get_user(token: str):
+    return supabase.auth.get_user(token)

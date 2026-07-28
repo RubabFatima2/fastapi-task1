@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Header
 from fastapi.responses import JSONResponse
+from app.services.auth_service import get_profile
 
 router = APIRouter(
     prefix="/protected",
@@ -28,7 +29,9 @@ def profile(authorization: str | None = Header(default=None)):
 
     token = authorization.split("Bearer ")[1]
 
-    if token.strip() == "":
+    response = get_profile(token)
+    
+    if response is None:
         return JSONResponse(
             status_code=401,
             content={
@@ -36,7 +39,11 @@ def profile(authorization: str | None = Header(default=None)):
             }
         )
 
+    
+    user = response.user
+
     return {
-        "message": "Protected route reached.",
-        "token": token
+        "id": user.id,
+        "email": user.email,
+        "created_at": user.created_at,
     }

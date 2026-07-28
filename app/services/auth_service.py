@@ -1,6 +1,7 @@
 from app.repository.auth_repository import (
     signup_user,
     login_user,
+    get_user
 )
 
 
@@ -23,3 +24,11 @@ def login(email: str, password: str):
 
     except Exception:
         raise PermissionError("Invalid login credentials")
+
+
+def get_profile(token: str):
+    try:
+        response = get_user(token)
+        return response
+    except Exception:
+        return None
