@@ -47,3 +47,5 @@ async def signin(user: LoginRequest):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
         )
+
+
