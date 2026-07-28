@@ -1,11 +1,11 @@
 # TaskFlow API
 
 <p align="center">
-  <b>A production-style RESTful Task Management API built with FastAPI and SQLite</b>
+  <b>A production-style RESTful Task Management API built with FastAPI, SQLite/PostgreSQL, and Supabase Auth</b>
 </p>
 
 <p align="center">
-  A backend project demonstrating CRUD operations, API design, request validation, database persistence, and a clean separation between application logic and data storage.
+  A backend project demonstrating CRUD operations, API design, request validation, database persistence, authentication with a real Identity Provider, and a clean separation between application logic, data storage, and auth.
 </p>
 
 <p align="center">
@@ -13,6 +13,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi)
 ![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
+![Supabase](https://img.shields.io/badge/Supabase-Auth-3ECF8E?logo=supabase)
 ![Pydantic](https://img.shields.io/badge/Pydantic-Validation-E92063)
 ![Uvicorn](https://img.shields.io/badge/Uvicorn-ASGI-black)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
@@ -29,10 +30,13 @@
 - [Application Architecture](#application-architecture)
 - [Project Structure](#project-structure)
 - [Database Design](#database-design)
+- [Authentication & Protected Routes](#authentication--protected-routes)
 - [Installation](#installation)
+- [Environment Variables](#environment-variables)
 - [Running the Application](#running-the-application)
 - [API Endpoints](#api-endpoints)
 - [API Examples](#api-examples)
+- [Auth Examples](#auth-examples)
 - [SQL Queries Tested](#sql-queries-tested)
 - [Optional Features Implemented](#optional-features-implemented)
 - [Deployment & One-Command Setup](#deployment--one-command-setup)
@@ -48,14 +52,15 @@
 
 ## Overview
 
-TaskFlow API is a backend REST API built with **FastAPI** that manages tasks through a complete set of CRUD operations.
+TaskFlow API is a backend REST API built with **FastAPI** that manages tasks through a complete set of CRUD operations, and now also secures those operations behind real user authentication.
 
-The project originally stored tasks in an in-memory Python list. The storage layer was later upgraded to **SQLite**, so tasks persist across application restarts, and the project was further extended to support a **Dockerized PostgreSQL** backend for production-style deployment. Throughout these changes, the API contract stayed the same — only the underlying storage implementation changed.
+The project originally stored tasks in an in-memory Python list. The storage layer was later upgraded to **SQLite**, so tasks persist across application restarts, and the project was further extended to support a **Dockerized PostgreSQL** backend for production-style deployment. Most recently, the API was secured end-to-end with **Supabase Auth**: users can sign up, log in, log out, and only authenticated users can reach protected routes. Throughout all of these changes, the core API contract stayed stable — only the underlying storage and security layers changed.
 
-This project illustrates a core backend principle:
+This project illustrates two core backend principles:
 
 > The API defines what the application does.
 > The database defines where the application stores its data.
+> The Identity Provider defines who is allowed to ask.
 
 ---
 
@@ -73,6 +78,16 @@ This project illustrates a core backend principle:
 - Sample data seeding on first run
 - Request validation using Pydantic models
 - Interactive Swagger API documentation
+
+### Authentication Features
+
+- User sign up, log in, and log out via **Supabase Auth**
+- JSON Web Token (JWT) issuance and verification
+- Bearer-token protected routes (`Authorization: Bearer <token>`)
+- Reusable authentication dependency (FastAPI `Depends`) guarding multiple routes
+- Public vs. protected route separation
+- Swagger UI "Authorize" padlock for testing authenticated routes directly in the browser
+- Correct status codes for auth failures (`400`, `401`) alongside the existing CRUD codes
 
 ### Additional Features
 
@@ -97,24 +112,26 @@ This project illustrates a core backend principle:
 | Python | Backend programming language |
 | FastAPI | REST API framework |
 | Pydantic | Data validation and schemas |
+| Supabase Auth | Identity Provider — accounts, password hashing, JWT issuing/verification |
 | Docker | Containerization platform |
 | Docker Compose | Multi-container application orchestration |
 | python-dotenv | Environment variable management |
 | SQL | Database queries |
 | Uvicorn | Application server |
-| Swagger UI | API testing and documentation |
+| Swagger UI | API testing and documentation, including bearer-token authorization |
 
 ---
 
 ## Application Architecture
 
-The application follows a simple layered backend structure:
+The application follows a layered backend structure, now with an added auth layer sitting in front of protected routes:
 
 ```
                      Client
                        |
                        |
                 HTTP Requests
+             (Authorization: Bearer <token>)
                        |
                        |
                 FastAPI Backend
@@ -123,30 +140,31 @@ The application follows a simple layered backend structure:
                        |
           API Routes + Pydantic Models
                        |
+          Auth Dependency (security guard)
+             verifies JWT with Supabase
+                       |
                        |
              Database Access Layer
-                (tasks.py)
+                (tasks.py / auth_repository.py)
                        |
                        |
-                PostgreSQL Database
+         PostgreSQL Database   +   Supabase Auth
                        |
                        |
                 Docker Container
 ```
 
-### Before Database Integration
+### Before Auth Integration
 
 ```
 Client
   |
-API
+API  (wide open — anyone can call any route)
   |
-Python List
+Database
 ```
 
-Data was lost whenever the application restarted.
-
-### After Database Integration
+### After Auth Integration
 
 ```
                 Client
@@ -163,15 +181,23 @@ Data was lost whenever the application restarted.
       (API Endpoints + Pydantic Models)
                   |
                   |
+        Auth Dependency (Depends(security))
+     extracts token → verifies with Supabase
+                  |
+         ┌────────┴────────┐
+         |                 |
+   Public Routes     Protected Routes
+   (no token)        (valid token required)
+                  |
+                  |
           Database Access Layer
               (tasks.py)
                   |
                   |
-          SQLite Database
-              (tasks.db)
+          SQLite / PostgreSQL Database
 ```
 
-Data now survives application restarts, persisted in the `tasks.db` file.
+Requests to protected routes now only reach business logic after the token has been verified with Supabase — an invalid, missing, or tampered token is rejected with `401` before any database work happens.
 
 ### Docker View
 
@@ -180,7 +206,7 @@ task-manager-api
 │
 ├── API Container
 │       |
-│       └── FastAPI + Python
+│       └── FastAPI + Python + Auth Dependency
 │
 └── Database Container
         |
@@ -199,13 +225,34 @@ task-manager-api
 TaskFlow2/
 │
 ├── main.py
-│   └── FastAPI routes and API logic
+│   └── FastAPI app setup and router registration
 │
 ├── tasks.py
 │   └── PostgreSQL database operations
 │
+├── app/
+│   ├── routers/
+│   │   ├── auth_router.py       # /auth/signup, /auth/login, /auth/logout
+│   │   └── protected_router.py  # /protected/profile, /public/info
+│   │
+│   ├── services/
+│   │   └── auth_service.py      # register / login / logout / get_profile logic
+│   │
+│   ├── repository/
+│   │   └── auth_repository.py   # direct Supabase Auth SDK calls
+│   │
+│   ├── schemas/
+│   │   └── auth.py              # LoginRequest, SignupRequest, TokenResponse, LogoutRequest, UserResponse
+│   │
+│   ├── dependencies/
+│   │   ├── security.py          # HTTPBearer scheme (Swagger padlock)
+│   │   └── auth.py              # get_current_user dependency (the guard)
+│   │
+│   └── supabase.py              # Supabase client initialization
+│
 ├── images/
-│   └── database.png
+│   ├── database.png
+│   └── swagger-auth.png         # Swagger screenshot with bearer padlock
 │
 ├── pyproject.toml
 │   └── Project dependencies
@@ -220,7 +267,7 @@ TaskFlow2/
 └── README.md
 ```
 
-> **Note:** Screenshots referenced in the [Testing](#testing) section (`1.png`, `2.png`, `3.png`) should live in the `images/` folder alongside `database.png`. Keep this structure in sync with what's actually committed to the repo so the links don't break.
+> **Note:** Screenshots referenced in the [Testing](#testing) section (`1.png`, `2.png`, `3.png`, `swagger-auth.png`) should live in the `images/` folder alongside `database.png`. Keep this structure in sync with what's actually committed to the repo so the links don't break. Never commit real tokens in a screenshot — blur or redact the `access_token`/`refresh_token` values before adding them here.
 
 ---
 
@@ -259,6 +306,8 @@ The application uses a `tasks` table:
 | title | TEXT | Task description |
 | done | BOOLEAN | Completion status |
 
+> User accounts, password hashes, and sessions are **not** stored in this database at all — that data lives entirely inside Supabase Auth. This app never touches or stores a password.
+
 ### Database Initialization
 
 On application startup, the system automatically:
@@ -283,6 +332,65 @@ Persistent Task Data
 ```
 
 This ensures tasks remain available even after stopping and restarting the Docker containers.
+
+---
+
+## Authentication & Protected Routes
+
+Authentication is handled entirely by **Supabase Auth**, acting as the Identity Provider. This app never hashes a password or signs a token itself — it only ever forwards credentials to Supabase and verifies the tokens Supabase hands back.
+
+### The trust triangle
+
+| Step | Who does it | What happens |
+|---|---|---|
+| 1. Sign up / Log in | Client → Supabase (via this API) | Client sends email + password; this API forwards them to Supabase Auth |
+| 2. Token issued | Supabase → Client | Supabase validates the credentials and returns an `access_token` (JWT) and `refresh_token` |
+| 3. Authenticated request | Client → this API | Client calls a protected route with `Authorization: Bearer <access_token>` |
+| 4. Verification | This API → Supabase | The API asks Supabase whether the token is genuine before running the route logic |
+
+### Auth routes
+
+| Method | Route | Purpose | Auth required |
+|---|---|---|---|
+| POST | `/auth/signup` | Create a new user account | None |
+| POST | `/auth/login` | Authenticate and return an access + refresh token | None |
+| POST | `/auth/logout` | End the current session (revokes it with Supabase) | Bearer token |
+| GET | `/protected/profile` | Return the authenticated user's own profile data | Bearer token |
+| GET | `/public/info` | Open, unauthenticated informational route | None |
+
+### How a protected route is guarded
+
+1. `HTTPBearer` (configured in `dependencies/security.py`) tells FastAPI — and Swagger — that a route expects an `Authorization: Bearer <token>` header. This is also what makes the padlock icon appear in `/docs`.
+2. A reusable dependency (`dependencies/auth.py`) extracts the token from that header and calls `supabase.auth.get_user(token)`, which makes a real network call to Supabase to confirm the token is genuine and not expired or tampered with.
+3. If the token is missing, malformed, or invalid → the dependency raises `401 Unauthorized` before the route body ever runs.
+4. If valid, the verified user is injected into the route, and the route's own logic runs.
+
+Because this check lives in one dependency instead of being copy-pasted into every route, adding a new protected route is as simple as adding `Depends(get_current_user)` — no new auth code required.
+
+### Logout and token pairs
+
+Supabase issues **two** tokens at login:
+
+- `access_token` — a short-lived JWT sent as the bearer token on every request.
+- `refresh_token` — a longer-lived token used to obtain a new access token without logging in again.
+
+`/auth/logout` requires **both**: the access_token from the `Authorization` header, and the refresh_token in the request body. Internally it calls `supabase.auth.set_session(access_token, refresh_token)` followed by `supabase.auth.sign_out()`, which revokes the session server-side. A successful logout returns `204 No Content`.
+
+### Status codes used by auth routes
+
+| Code | Meaning | When it happens |
+|---|---|---|
+| 201 | Created | Successful signup |
+| 200 | OK | Successful login |
+| 204 | No Content | Successful logout |
+| 400 | Bad Request | Missing email/password on signup or login |
+| 401 | Unauthorized | Missing, malformed, invalid, or expired token |
+
+### Security notes
+
+- The Supabase **anon key** is used in this app — it's safe for client-side/app use. The **service_role key** is never used here, since it bypasses all Row Level Security and must stay server-side and secret in any context that does use it.
+- `.env` holds `SUPABASE_URL` and `SUPABASE_KEY` and is git-ignored; only `.env.example` with placeholder values is committed.
+- Real tokens are never committed to the repo, logged in commit messages, or left un-redacted in screenshots.
 
 ---
 
@@ -324,8 +432,30 @@ uv sync
 or:
 
 ```bash
-uv add fastapi "uvicorn[standard]"
+uv add fastapi "uvicorn[standard]" supabase python-dotenv
 ```
+
+---
+
+## Environment Variables
+
+Create a `.env` file (never committed — see `.gitignore`) based on `.env.example`:
+
+```env
+SUPABASE_URL=your_project_url
+SUPABASE_KEY=your_anon_key
+DATABASE_URL=postgres://postgres:dev@db:5432/tasks
+PORT=8000
+```
+
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | Your Supabase project URL (Project Settings → API) |
+| `SUPABASE_KEY` | Your Supabase **anon** key — never the `service_role` key |
+| `DATABASE_URL` | PostgreSQL connection string for the tasks database |
+| `PORT` | Local port the API runs on |
+
+⚠️ **Security note:** In Supabase, under Authentication → Sign In / Providers → Email, "Confirm email" was turned off for local development so a fresh signup can log in immediately. In a real production setup this should stay **on**.
 
 ---
 
@@ -359,17 +489,22 @@ http://127.0.0.1:8000/redoc
 
 ## API Endpoints
 
-| Method | Endpoint | Description | Success Code | Error Codes |
-|-|-|-|-|-|
-| GET | / | API information | 200 | — |
-| GET | /health | Health check | 200 | — |
-| GET | /tasks | Get all tasks | 200 | 422 (invalid query param) |
-| GET | /tasks/{id} | Get task by ID | 200 | 404 (task not found) |
-| POST | /tasks | Create task | 201 | 422 (validation error) |
-| PUT | /tasks/{id} | Update task | 200 | 404 (task not found), 422 (validation error) |
-| DELETE | /tasks/{id} | Delete task | 200 | 404 (task not found) |
-| GET | /stats | Task statistics | 200 | — |
-| POST | /reset | Reset tasks | 200 | — |
+| Method | Endpoint | Description | Success Code | Error Codes | Auth |
+|-|-|-|-|-|-|
+| GET | / | API information | 200 | — | None |
+| GET | /health | Health check | 200 | — | None |
+| GET | /public/info | Public, open info route | 200 | — | None |
+| POST | /auth/signup | Create a new user account | 201 | 400 (missing fields) | None |
+| POST | /auth/login | Log in and receive access + refresh tokens | 200 | 400 (missing fields), 401 (bad credentials) | None |
+| POST | /auth/logout | End the current session | 204 | 401 (invalid/missing token) | Bearer token |
+| GET | /protected/profile | Return the authenticated user's profile | 200 | 401 (invalid/missing token) | Bearer token |
+| GET | /tasks | Get all tasks | 200 | 422 (invalid query param) | None |
+| GET | /tasks/{id} | Get task by ID | 200 | 404 (task not found) | None |
+| POST | /tasks | Create task | 201 | 422 (validation error) | None |
+| PUT | /tasks/{id} | Update task | 200 | 404 (task not found), 422 (validation error) | None |
+| DELETE | /tasks/{id} | Delete task | 200 | 404 (task not found) | None |
+| GET | /stats | Task statistics | 200 | — | None |
+| POST | /reset | Reset tasks | 200 | — | None |
 
 ### Example Error Response
 
@@ -453,6 +588,92 @@ DELETE /tasks/4
   "status": "Task deleted"
 }
 ```
+
+---
+
+## Auth Examples
+
+### Sign Up
+
+```
+POST /auth/signup
+```
+
+Body:
+
+```json
+{
+  "email": "test@example.com",
+  "password": "password123"
+}
+```
+
+**Response** (`201 Created`):
+
+```json
+{
+  "id": "5f13760f-9a4b-4900-bd08-945523c6cbdc",
+  "email": "test@example.com"
+}
+```
+
+### Log In
+
+```
+POST /auth/login
+```
+
+Body:
+
+```json
+{
+  "email": "test@example.com",
+  "password": "password123"
+}
+```
+
+**Response** (`200 OK`):
+
+```json
+{
+  "access_token": "<jwt>",
+  "refresh_token": "<refresh_token>"
+}
+```
+
+### Access a Protected Route
+
+```
+GET /protected/profile
+Authorization: Bearer <access_token>
+```
+
+**Response** (`200 OK`): the authenticated user's safe profile fields (id, email, created date).
+
+Missing or invalid token → `401 Unauthorized`:
+
+```json
+{
+  "detail": "Invalid or expired token"
+}
+```
+
+### Log Out
+
+```
+POST /auth/logout
+Authorization: Bearer <access_token>
+```
+
+Body:
+
+```json
+{
+  "refresh_token": "<refresh_token>"
+}
+```
+
+**Response**: `204 No Content`
 
 ---
 
@@ -701,10 +922,9 @@ GET /stats
 - SQL aggregate functions (`COUNT`)
 - Automatic timestamps (`created_at`, `updated_at`)
 - Clean RESTful API built with FastAPI
+- Real authentication and protected routes via Supabase Auth
 
 ### Database
-
-
 
 ![Task.db](images/3.png)
 *Accessed through SQL / DB Browser for SQLite*
@@ -924,11 +1144,19 @@ The API was tested using:
 - curl
 - Postman
 
-### Swagger UI
+### Swagger UI (CRUD)
 
 ![Swagger UI](images/1.png)
 
-### Sample curl Commands
+### Swagger UI (Authentication)
+
+`/docs` shows a lock icon next to protected routes (`/auth/logout`, `/protected/profile`). Clicking **Authorize** and pasting an access token lets you run **Try it out** on those routes directly from the browser, with no curl needed.
+
+![Swagger UI Auth](images/swagger-auth.png)
+
+> Token values in the screenshot above are blurred/redacted — never commit or screenshot a real, unredacted `access_token` or `refresh_token`.
+
+### Sample curl Commands — Tasks
 
 ```bash
 # Get all tasks
@@ -947,6 +1175,37 @@ curl -X PUT http://127.0.0.1:8000/tasks/4 \
 # Delete a task
 curl -X DELETE http://127.0.0.1:8000/tasks/4
 ```
+
+### Sample curl Commands — Auth
+
+```bash
+# Sign up
+curl -i -X POST http://127.0.0.1:8000/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","password":"password123"}'
+
+# Log in
+curl -i -X POST http://127.0.0.1:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","password":"password123"}'
+
+# Call a protected route with the access_token from login
+curl -i http://127.0.0.1:8000/protected/profile \
+  -H "Authorization: Bearer <access_token>"
+
+# Log out with the access_token (header) and refresh_token (body)
+curl -i -X POST http://127.0.0.1:8000/auth/logout \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"refresh_token": "<refresh_token>"}'
+```
+
+Expected results:
+
+- Signup with a missing password → `400`
+- Login with valid credentials → `200` with `access_token` and `refresh_token`
+- `/protected/profile` with a valid token → `200`; with a tampered/expired token → `401`
+- `/auth/logout` with valid tokens → `204`; reusing the same access_token afterward on `/protected/profile` → `401`, confirming the session was actually revoked server-side
 
 ### Persistence Testing
 
@@ -983,6 +1242,15 @@ Responsible for:
 - Enforcing type validation
 - Handling data conversion
 
+### Auth Layer
+
+Responsible for:
+
+- Forwarding credentials to Supabase Auth (never storing or hashing passwords itself)
+- Verifying bearer tokens on protected routes via a reusable dependency
+- Returning correct status codes (`400` / `401`) on auth failures
+- Ending sessions cleanly on logout, including server-side revocation
+
 ---
 
 ## Deployment & One-Command Setup
@@ -993,6 +1261,7 @@ The stack includes:
 
 - FastAPI backend application
 - PostgreSQL database
+- Supabase Auth (external, cloud-hosted — no container needed)
 - Docker containerization
 - Docker Compose orchestration
 - Persistent database storage using Docker volumes
@@ -1012,13 +1281,15 @@ Create your local environment file from the provided template:
 cp .env.example .env
 ```
 
-The `.env` file contains the database connection configuration, for example:
+The `.env` file contains the database and Supabase configuration, for example:
 
 ```env
 DATABASE_URL=postgres://postgres:dev@db:5432/tasks
+SUPABASE_URL=your_project_url
+SUPABASE_KEY=your_anon_key
 ```
 
-⚠️ **Security Note:** The `.env` file contains sensitive configuration and is excluded from Git via `.gitignore`. Only `.env.example`, with placeholder values, is committed.
+⚠️ **Security Note:** The `.env` file contains sensitive configuration and is excluded from Git via `.gitignore`. Only `.env.example`, with placeholder values, is committed. Supabase keys must never reach GitHub — bots scrape newly exposed keys within minutes.
 
 ### 3. Run the Application
 
@@ -1042,6 +1313,7 @@ The application then automatically:
 
 - Starts the FastAPI server
 - Connects to PostgreSQL
+- Connects to Supabase Auth using the configured URL/key
 - Creates the `tasks` table if it does not exist
 - Inserts initial seed tasks only when the database is empty
 - Keeps data persistent using Docker volumes
@@ -1075,6 +1347,16 @@ Content-Type: application/json
   }
 ]
 ```
+
+Then verify auth is wired up:
+
+```bash
+curl -i -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","password":"password123"}'
+```
+
+Expect a `200` with an `access_token` in the response.
 
 ### 5. Verify the Database
 
@@ -1119,9 +1401,12 @@ Expected result:
 
 - ✅ Application starts successfully
 - ✅ PostgreSQL connects automatically
+- ✅ Supabase Auth connects successfully
 - ✅ Database tables are created automatically
 - ✅ Seed data is inserted only on first run
 - ✅ API endpoints work without manual database setup
+- ✅ Signup/login/logout work end to end
+- ✅ Protected routes reject invalid tokens and accept valid ones
 - ✅ Data remains available after restarting containers
 
 ### Database Screenshot
@@ -1138,15 +1423,19 @@ The screenshot includes:
 - Task records from `SELECT * FROM tasks`
 - Running database container verification
 
-### Deployment Commit
-
-Stage 5 completed:
+### Deployment Commit History
 
 ```
-Stage 5: One-command stack + documentation
+Stage 0: setup server and supabase client
+Stage 1: signup and login routes working
+Stage 2: public route and unverified protected route
+Stage 3: profile route token verification
+Stage 4: auth middleware and logout endpoint
+Stage 5: Swagger UI documentation with bearer auth
+Stage 6: publish to GitHub and write README
 ```
 
-The repository now allows any developer to clone, configure, and run the complete application stack using Docker Compose.
+The repository now allows any developer to clone, configure, and run the complete, authenticated application stack using Docker Compose.
 
 ---
 
@@ -1161,6 +1450,10 @@ Through this project, I learned:
 - Connecting applications to databases
 - Separating routes from database logic
 - Understanding data persistence
+- Integrating a real Identity Provider (Supabase Auth) instead of rolling custom auth
+- The difference between an `access_token` and a `refresh_token`, and why they're handled differently
+- Building a reusable auth dependency instead of duplicating token checks per route
+- Configuring Swagger's bearer security scheme so protected routes are testable from the browser
 - Writing professional backend documentation
 
 ---
@@ -1169,7 +1462,9 @@ Through this project, I learned:
 
 Possible improvements include:
 
-- Authentication and authorization
+- Role-based authorization (e.g. a `403 Forbidden` admin-only route)
+- A dedicated refresh-token endpoint to exchange a refresh token for a new access token
+- Rate-limiting `/auth/login` to slow brute-force attempts
 - Automated testing
 - Database migrations
 - Pagination
