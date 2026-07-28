@@ -1,23 +1,27 @@
-from fastapi import Header, HTTPException
+from fastapi import HTTPException, Depends
+from fastapi.security import HTTPAuthorizationCredentials
 
+from app.dependencies.security import security
 from app.services.auth_service import get_profile
 
 
-def get_current_user(authorization: str | None = Header(default=None)):
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
 
-    if authorization is None:
+    if credentials is None:
         raise HTTPException(
             status_code=401,
             detail="Access token required"
         )
 
-    if not authorization.startswith("Bearer "):
+    if credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=401,
             detail="Access token required"
         )
 
-    token = authorization.split("Bearer ")[1]
+    token = credentials.credentials
 
     response = get_profile(token)
 

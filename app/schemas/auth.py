@@ -16,3 +16,7 @@ class UserResponse(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
+
+# app/schemas/auth.py
+class LogoutRequest(BaseModel):
+    refresh_token: str

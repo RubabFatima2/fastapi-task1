@@ -1,10 +1,11 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.schemas.auth import LoginRequest, SignupRequest, UserResponse, TokenResponse
+from app.schemas.auth import LoginRequest, SignupRequest, UserResponse, TokenResponse, LogoutRequest
 from app.services.auth_service import login, register
 
 from fastapi import Depends, Response
-
+from app.dependencies.security import security
+from fastapi import Depends
 from app.dependencies.auth import get_current_user
 from app.services.auth_service import logout
 
@@ -55,8 +56,10 @@ async def signin(user: LoginRequest):
 
 
 @router.post("/logout", status_code=204)
-def signout(user=Depends(get_current_user)):
-
-    logout()
-
+def signout(
+    body: LogoutRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    access_token = credentials.credentials
+    logout(access_token, body.refresh_token)
     return Response(status_code=204)

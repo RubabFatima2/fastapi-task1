@@ -1,12 +1,14 @@
 from app.dependencies.auth import get_current_user
 from fastapi import APIRouter, Depends
+from app.dependencies.security import security
+
 router = APIRouter(
     prefix="/protected",
     tags=["Protected"]
 )
 
 
-@router.get("/profile")
+@router.get("/profile",  dependencies=[Depends(security)])
 def profile(user=Depends(get_current_user)):
 
     return {

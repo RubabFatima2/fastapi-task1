@@ -34,6 +34,8 @@ def get_profile(token: str):
     except Exception:
         return None
 
-def logout():
-    return logout_user()
-
+def logout(access_token: str, refresh_token: str):
+    try:
+        return logout_user(access_token, refresh_token)
+    except Exception:
+        raise PermissionError("Unable to log out session")
