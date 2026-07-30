@@ -10,8 +10,12 @@ def register(email: str, password: str):
     if not email or not password:
         raise ValueError("Email and password are required")
 
-    response = signup_user(email, password)
-
+    try:
+        response = signup_user(email, password)
+    except Exception as e:
+        raise ValueError(str(e))
+    if response is None or response.user is None:
+        raise ValueError("Unable to complete signup with this email")
     return response
 
 

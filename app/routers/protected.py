@@ -8,7 +8,7 @@ router = APIRouter(
 )
 
 
-@router.get("/profile",  dependencies=[Depends(security)])
+@router.get("/profile")
 def profile(user=Depends(get_current_user)):
 
     return {

@@ -444,7 +444,7 @@ Create a `.env` file (never committed — see `.gitignore`) based on `.env.examp
 ```env
 SUPABASE_URL=your_project_url
 SUPABASE_KEY=your_anon_key
-DATABASE_URL=postgres://postgres:dev@db:5432/tasks
+DATABASE_URL=postgres://postgres:*****5432/tasks
 PORT=8000
 ```
 
@@ -926,8 +926,7 @@ GET /stats
 
 ### Database
 
-![Task.db](images/3.png)
-*Accessed through SQL / DB Browser for SQLite*
+
 
 ---
 Here's a professional **README.md** section you can directly paste under **"Optional Extras"** or **"Bonus Features"**.
@@ -1146,7 +1145,8 @@ The API was tested using:
 
 ### Swagger UI (CRUD)
 
-![Swagger UI](images/1.png)
+![Swagger UI](images/4.png)
+![Swagger UI](images/5.png)
 
 ### Swagger UI (Authentication)
 

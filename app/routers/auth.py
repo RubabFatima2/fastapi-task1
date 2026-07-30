@@ -58,8 +58,11 @@ async def signin(user: LoginRequest):
 @router.post("/logout", status_code=204)
 def signout(
     body: LogoutRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    credentials: HTTPAuthorizationCredentials = Depends(get_current_user)
 ):
     access_token = credentials.credentials
-    logout(access_token, body.refresh_token)
+    try:
+        logout(access_token, body.refresh_token)
+    except PermissionError as e:
+        raise HTTPException(status_code=401, detail=str(e))
     return Response(status_code=204)
